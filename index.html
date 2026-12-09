@@ -380,6 +380,43 @@ if (navigator.standalone) {
   .share-acts .alt { background: var(--card-2); color: var(--white); }
   .share-acts [hidden] { display: none; }
   .share-tip { margin: 0; font-weight: 600; font-size: 16px; color: var(--celeste); }
+  .share-all { height: 44px; border-radius: 999px; border: 2px solid var(--celeste); background: transparent; color: var(--white); cursor: pointer;
+    font: 800 17px/1 'Barlow Condensed', sans-serif; letter-spacing: .12em; }
+  .share-all[hidden] { display: none; }
+  .share-all:hover { border-color: var(--pink); }
+  .share-all[aria-pressed="true"] { background: var(--white); border-color: var(--white); color: var(--navy); }
+
+  /* ---------- tabla de todos los países (imagen para compartir) ---------- */
+  .content.wt { padding-top: 64px; }
+  .content.wt .name { font-size: 84px; line-height: .9; margin-top: 14px; white-space: nowrap; }
+  .content.wt .gp-row { margin-top: 18px; }
+  .content.wt .sub { margin-top: 16px; }
+  .wt-table { margin-top: 26px; display: flex; flex-direction: column; }
+  .wt-row { display: grid; align-items: center; column-gap: 6px; }
+  .wt-head { align-items: end; padding-bottom: 10px; }
+  .wt-flags { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; gap: 5px; padding: 10px 2px; min-height: 100%; }
+  .wt-flags.ar { background: var(--card-2); border-radius: 8px 8px 0 0; box-shadow: inset 0 3px var(--pink); }
+  .wt-day { margin-top: 14px; padding: 6px 0 4px; font-weight: 700; font-size: 19px; letter-spacing: .16em; color: var(--celeste); }
+  .wt-row:not(.wt-head) { background: var(--card); min-height: 70px; }
+  .wt-row:not(.wt-head) + .wt-row:not(.wt-head) { border-top: 2px solid var(--navy); }
+  .wt-n { padding: 0 0 0 16px; font-weight: 700; font-size: 28px; line-height: 1; letter-spacing: .01em; }
+  .wt-t { text-align: center; font-weight: 800; font-size: 34px; white-space: nowrap; font-variant-numeric: tabular-nums; align-self: stretch; display: flex; align-items: center; justify-content: center; }
+  .wt-t.ar { background: var(--card-2); }
+  .wt-t { position: relative; }
+  .wt-t sup { position: absolute; top: 5px; right: 2px; font-size: 15px; line-height: 1; font-weight: 800; color: var(--pink); }
+  .wt-row.quali { background: #2A3A14; color: #F3E04B; }
+  .wt-row.quali .wt-t.ar { background: #39501A; }
+  .wt-row.race { background: var(--blue); color: var(--navy); min-height: 84px; }
+  .wt-row.race .wt-n { font-weight: 900; font-style: italic; font-size: 34px; text-transform: uppercase; }
+  .wt-row.race .wt-t { font-weight: 900; font-size: 35px; }
+  /* Seis columnas (pasa cuando un país cambia la hora en medio del fin de semana): todo un poco más chico. */
+  .wt.many .wt-row { column-gap: 3px; }
+  .wt.many .wt-n { padding-left: 10px; font-size: 22px; }
+  .wt.many .wt-t, .wt.many .wt-row.race .wt-t { font-size: 27px; }
+  .wt.many .wt-row.race .wt-n { font-size: 24px; }
+  .wt.many .wt-t sup { font-size: 13px; top: 4px; right: 1px; }
+  .wt-row.race .wt-t.ar { background: var(--pink); }
+  .wt-row.race sup { color: var(--navy); }
 
   /* ---------- temporada anterior (botón de año) ---------- */
   nav .year-btn {
@@ -449,6 +486,7 @@ if (navigator.standalone) {
     <div class="share-head"><span id="shareTitle">COMPARTIR</span><button type="button" id="shareClose" aria-label="Cerrar">✕</button></div>
     <div class="share-prev" id="sharePrev">ARMANDO LA IMAGEN…</div>
     <p class="share-tip" id="shareTip">Mandala por WhatsApp o subila a tu historia de Instagram.</p>
+    <button type="button" class="share-all" id="shareAll" hidden aria-pressed="false">VER TODOS</button>
     <div class="share-acts">
       <button type="button" class="main" id="shareGo" hidden>COMPARTIR</button>
       <a class="alt" id="shareDl" hidden>DESCARGAR</a>
@@ -457,6 +495,7 @@ if (navigator.standalone) {
 </div>
 
 <script src="/races.js"></script>
+<script src="/flags.js"></script>
 <script src="/results.js"></script>
 <script src="/poster.js"></script>
 <script src="/seo.js"></script>
@@ -647,7 +686,7 @@ function renderStandings() {
   });
 }
 
-const tzOpts = (r) => country ? { tz: country.tz, label: window.Seo.countryLabel(country, r) } : {};
+const tzOpts = (r) => country ? { tz: country.tz, label: window.Seo.countryLabel(country, r), flag: country.flag } : {};
 function renderSchedule(r) { paint(P.schedule(r, tzOpts(r))); }
 // Trae el resultado de Franco en las sesiones ya corridas y, si cambió, vuelve a dibujar.
 function refreshWeekend(r) {
@@ -872,6 +911,9 @@ async function fontEmbedCSS() {
   return (fontCSS = out);
 }
 // HTML de la placa que se está viendo, en formato celular.
+// La placa de horarios se puede compartir sola o como tabla con la hora de todos los países ("VER TODOS").
+let shareAll = false;
+const shareCanAll = () => !!(RACES[idx].days && !finished(RACES[idx]) && $('segSch').getAttribute('aria-pressed') === 'true');
 function shareHTML() {
   const r = RACES[idx];
   const W0 = P.state.W, cd = P.state.countdown;
@@ -883,6 +925,7 @@ function shareHTML() {
     if (pressed('segTab') && curStandings()) html = P.standings(curStandings(), { twoCols: false, year: statsYear() });
     else if (pressed('segSea') && curSeason()) html = P.season(curSeason(), { width: 640, year: statsYear() });
     else if (pressed('segRes') && info.race[k]) html = P.results(r, info.race[k], { width: 640, weekend: info.race[k].j ? null : weekendOf });
+    else if (r.days && shareAll && shareCanAll()) html = P.allTimes(r);
     else if (r.days) html = P.schedule(r, tzOpts(r));
     else html = poster.innerHTML;
   } finally { P.state.W = W0; P.state.countdown = cd; }
@@ -911,19 +954,28 @@ async function makeShareImage() {
   } finally { wrap.remove(); }
 }
 function closeShare() {
+  shareGen++;
   shareDlg.hidden = true;
   if (shareUrl) URL.revokeObjectURL(shareUrl);
   shareUrl = null; shareFile = null;
 }
-$('shareBtn').addEventListener('click', async () => {
-  shareDlg.hidden = false;
+let shareGen = 0;
+async function buildShare() {
+  const my = ++shareGen;
   shareGo.hidden = true; shareDl.hidden = true;
+  if (shareUrl) URL.revokeObjectURL(shareUrl);
+  shareUrl = null; shareFile = null;
   sharePrev.textContent = 'ARMANDO LA IMAGEN…';
-  $('shareClose').focus();
+  const all = $('shareAll');
+  all.hidden = !shareCanAll();
+  all.setAttribute('aria-pressed', String(shareAll));
+  all.textContent = shareAll ? (country ? `SOLO ${country.name.toUpperCase()}` : 'SOLO ARGENTINA') : 'VER TODOS';
+  $('shareTip').textContent = shareAll && shareCanAll() ? 'Los horarios del fin de semana en cada país.' : 'Mandala por WhatsApp o subila a tu historia de Instagram.';
   try {
     const blob = await makeShareImage();
+    if (my !== shareGen) return;
     const r = RACES[idx];
-    const name = `colapinto-${view === 'standings' ? 'tabla' : view === 'season' ? 'temporada' : r.id}-${view === 'gp' || view === 'schedule' ? r.year : statsYear()}.png`;
+    const name = `colapinto-${view === 'standings' ? 'tabla' : view === 'season' ? 'temporada' : r.id}${shareAll && shareCanAll() ? '-paises' : ''}-${view === 'gp' || view === 'schedule' ? r.year : statsYear()}.png`;
     shareFile = new File([blob], name, { type: 'image/png' });
     shareUrl = URL.createObjectURL(blob);
     sharePrev.innerHTML = `<img src="${shareUrl}" alt="Vista previa de la imagen para compartir">`;
@@ -931,9 +983,16 @@ $('shareBtn').addEventListener('click', async () => {
     shareDl.hidden = false;
     shareDl.href = shareUrl; shareDl.download = name;
   } catch (e) {
-    sharePrev.textContent = 'NO PUDIMOS ARMAR LA IMAGEN. PROBÁ DE NUEVO.';
+    if (my === shareGen) sharePrev.textContent = 'NO PUDIMOS ARMAR LA IMAGEN. PROBÁ DE NUEVO.';
   }
+}
+$('shareBtn').addEventListener('click', () => {
+  shareAll = false;
+  shareDlg.hidden = false;
+  $('shareClose').focus();
+  buildShare();
 });
+$('shareAll').addEventListener('click', () => { shareAll = !shareAll; buildShare(); });
 shareGo.addEventListener('click', async () => {
   try {
     await navigator.share({ files: [shareFile], title: document.title, text: `${document.title} · ${location.origin}${pathOf()}` });

@@ -199,12 +199,12 @@
 
   // ---------- horarios por país (Argentina sigue siendo la principal) ----------
   const COUNTRY_PAGES = [
-    { slug: 'mexico', name: 'México', tz: 'America/Mexico_City' },
-    { slug: 'espana', name: 'España', tz: 'Europe/Madrid' },
-    { slug: 'chile', name: 'Chile', tz: 'America/Santiago' },
-    { slug: 'colombia', name: 'Colombia', tz: 'America/Bogota' },
-    { slug: 'uruguay', name: 'Uruguay', tz: 'America/Montevideo' },
-    { slug: 'peru', name: 'Perú', tz: 'America/Lima' }
+    { slug: 'mexico', name: 'México', tz: 'America/Mexico_City', flag: 'mx' },
+    { slug: 'espana', name: 'España', tz: 'Europe/Madrid', flag: 'es' },
+    { slug: 'chile', name: 'Chile', tz: 'America/Santiago', flag: 'cl' },
+    { slug: 'colombia', name: 'Colombia', tz: 'America/Bogota', flag: 'co' },
+    { slug: 'uruguay', name: 'Uruguay', tz: 'America/Montevideo', flag: 'uy' },
+    { slug: 'peru', name: 'Perú', tz: 'America/Lima', flag: 'pe' }
   ];
   const countryBySlug = (slug) => COUNTRY_PAGES.find((c) => c.slug === slug) || null;
   const countryByName = (name) => COUNTRY_PAGES.find((c) => c.name === name) || null;
