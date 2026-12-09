@@ -170,7 +170,7 @@
         <div class="wt-n">${esc(x.name.replace('Práctica Libre', 'Práctica'))}</div>${cells}</div>`;
     }
     return `
-      ${backdrop(true)}
+      ${backdrop(false)}
       <div class="content wt${n > 5 ? ' many' : ''}">
         <div class="kicker">FÓRMULA 1 · FECHA ${r.round} · ${esc(r.track.toUpperCase())}</div>
         <div class="name">Franco Colapinto</div>

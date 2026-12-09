@@ -997,7 +997,9 @@ async function makeShareImage() {
   try {
     const c = box.querySelector('.content');
     const extra = box.querySelector('.lines') ? 300 : 150;
-    const H = Math.max(1280, Math.ceil(c.offsetTop + c.offsetHeight + extra));
+    // La tabla de todos los países se recorta justo (queda más baja que una historia); el resto, formato celular.
+    const need = Math.ceil(c.offsetTop + c.offsetHeight + extra);
+    const H = c.classList.contains('wt') ? need : Math.max(1280, need);
     box.style.height = H + 'px';
     if (!window.htmlToImage) await loadScript('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js');
     const opts = { width: 720, height: H, pixelRatio: 1.5, backgroundColor: '#04142B', fontEmbedCSS: await fontEmbedCSS() };
