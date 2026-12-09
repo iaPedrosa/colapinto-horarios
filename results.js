@@ -13,7 +13,10 @@
   const OPENF1 = API.openf1 || 'https://api.openf1.org/v1';
   const NUM = 43;
   const MATE_NUM = 10;   // Pierre Gasly, compañero en Alpine (para comparar en cada sesión)
-  const CACHE_V = 'r2';   // r1 podía tener carreras guardadas como completas sin estarlo
+  const CACHE_V = 'r3';   // r3: claves con año (los id de los GP se repiten entre temporadas)
+  const SEASON = () => window.SEASON;
+  const yearOf = (y) => Number(y || SEASON());
+  const isPast = (y) => yearOf(y) !== SEASON();
 
   const dayMs = 86400000;
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -31,10 +34,10 @@
     try { localStorage.setItem(CACHE_V + ':' + key, JSON.stringify(val)); } catch (e) { /* sin almacenamiento: no pasa nada */ }
   }
 
-  // Archivo guardado en data/ (null si no existe o no se pudo leer).
-  async function getStatic(name) {
+  // Archivo guardado en data/ (null si no existe o no se pudo leer). Temporadas anteriores: data/<año>/.
+  async function getStatic(name, year) {
     try {
-      const res = await fetch(`/data/${name}.json`, { cache: 'no-cache' });
+      const res = await fetch(`/data/${window.dataDir(yearOf(year))}${name}.json`, { cache: 'no-cache' });
       return res.ok ? await res.json() : null;
     } catch (e) { return null; }
   }
@@ -64,28 +67,30 @@
     const done = (window.RACES || []).filter((r) => Date.parse(r.end) + 2 * 3600000 < t);
     return done[done.length - 1] || null;
   }
-  // ¿El archivo ya incluye el último GP terminado?
-  function upToDate(file) {
+  // ¿El archivo ya incluye el último GP terminado? (Una temporada anterior ya no cambia.)
+  function upToDate(file, year) {
+    if (isPast(year)) return !!file;
     const lf = lastFinishedRace();
     if (!lf) return true;
     return !!(file && file.lastRaceDate && Date.parse(file.lastRaceDate) >= Date.parse(lf.raceDay) - 1.5 * dayMs);
   }
 
   // Calendario según Jolpica (para saber la fecha real de cada ronda).
-  let seasonList = null;
-  async function seasonRaces() {
-    if (!seasonList) {
-      const data = await getJSON(`${JOLPICA}/2026.json?limit=40`);
-      seasonList = data.MRData.RaceTable.Races || [];
+  const seasonLists = {};
+  async function seasonRaces(year) {
+    const y = yearOf(year);
+    if (!seasonLists[y]) {
+      const data = await getJSON(`${JOLPICA}/${y}.json?limit=40`);
+      seasonLists[y] = data.MRData.RaceTable.Races || [];
     }
-    return seasonList;
+    return seasonLists[y];
   }
   const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 1.5 * dayMs;
   const isFranco = (d) => d && (d.permanentNumber === String(NUM) || /colapinto/i.test(d.familyName || '') || d.driverId === 'colapinto');
 
   // ---------- Jolpica ----------
   async function jolpicaRound(race) {
-    const races = await seasonRaces();
+    const races = await seasonRaces(race.year);
     const hit = races.find((x) => near(x.date, race.raceDay)) || races.find((x) => String(x.round) === String(race.round));
     return hit ? hit.round : race.round;
   }
@@ -93,9 +98,9 @@
   async function jolpica(race) {
     const round = await jolpicaRound(race);
     const [res, qual, spr] = await Promise.allSettled([
-      getJSON(`${JOLPICA}/2026/${round}/results.json?limit=40`),
-      getJSON(`${JOLPICA}/2026/${round}/qualifying.json?limit=40`),
-      race.sprint ? getJSON(`${JOLPICA}/2026/${round}/sprint.json?limit=40`) : Promise.resolve(null)
+      getJSON(`${JOLPICA}/${yearOf(race.year)}/${round}/results.json?limit=40`),
+      getJSON(`${JOLPICA}/${yearOf(race.year)}/${round}/qualifying.json?limit=40`),
+      race.sprint ? getJSON(`${JOLPICA}/${yearOf(race.year)}/${round}/sprint.json?limit=40`) : Promise.resolve(null)
     ]);
     const rr = res.status === 'fulfilled' ? res.value.MRData.RaceTable.Races[0] : null;
     if (!rr || !rr.Results || !rr.Results.length) return null;
@@ -117,7 +122,7 @@
   async function openf1(race) {
     const from = new Date(Date.parse(race.raceDay + 'T00:00:00-03:00') - dayMs).toISOString().slice(0, 10);
     const to = new Date(Date.parse(race.raceDay + 'T00:00:00-03:00') + 2 * dayMs).toISOString().slice(0, 10);
-    const sessions = await getJSON(`${OPENF1}/sessions?year=2026&session_name=Race&date_start%3E%3D${from}&date_start%3C${to}`);
+    const sessions = await getJSON(`${OPENF1}/sessions?year=${yearOf(race.year)}&session_name=Race&date_start%3E%3D${from}&date_start%3C${to}`);
     const s = sessions && sessions[0];
     if (!s) return null;
     const k = s.session_key;
@@ -171,7 +176,7 @@
   async function openf1Results(race) {
     const from = new Date(Date.parse(race.raceDay + 'T00:00:00-03:00') - 3 * dayMs).toISOString().slice(0, 10);
     const to = new Date(Date.parse(race.raceDay + 'T00:00:00-03:00') + 2 * dayMs).toISOString().slice(0, 10);
-    const list = await getJSON(`${OPENF1}/sessions?year=2026&date_start%3E%3D${from}&date_start%3C${to}`);
+    const list = await getJSON(`${OPENF1}/sessions?year=${yearOf(race.year)}&date_start%3E%3D${from}&date_start%3C${to}`);
     const by = (n) => (list || []).filter((x) => x.session_name === n).pop();
     const raceS = by('Race');
     if (!raceS) return null;
@@ -236,17 +241,19 @@
   // El archivo manda: así un dato malo guardado en el navegador no tapa uno bueno.
   // Copia completa ya guardada en el navegador (sin pedir nada), para dibujar al instante.
   function peek(race) {
-    const c = cacheGet(race.id);
+    const c = cacheGet(window.raceKey(race));
     return c && isComplete(c) ? c : null;
   }
   async function load(race) {
-    const saved = await getStatic('race-' + race.id);
-    if (saved && saved.complete) { cacheSet(race.id, saved); return saved; }
-    const cached = cacheGet(race.id);
+    const key = window.raceKey(race);
+    const saved = await getStatic('race-' + race.id, race.year);
+    if (saved && saved.complete) { cacheSet(key, saved); return saved; }
+    const cached = cacheGet(key);
     if (cached && isComplete(cached)) return cached;
-    let data = await getLive('race-' + race.id);
+    // /api/data solo atiende la temporada en curso.
+    let data = isPast(race.year) ? null : await getLive('race-' + race.id);
     if (!data) data = await fetchRace(race).catch(() => null);
-    if (data && data.complete) cacheSet(race.id, data);
+    if (data && data.complete) cacheSet(key, data);
     return data || saved || cached;
   }
 
@@ -264,7 +271,7 @@
     const first = Math.min(...ss.map((x) => x.at));
     const from = new Date(first - dayMs).toISOString().slice(0, 10);
     const to = new Date(Date.parse(race.raceDay + 'T00:00:00-03:00') + 2 * dayMs).toISOString().slice(0, 10);
-    const list = await getJSON(`${OPENF1}/sessions?year=2026&date_start%3E%3D${from}&date_start%3C${to}`);
+    const list = await getJSON(`${OPENF1}/sessions?year=${yearOf(race.year)}&date_start%3E%3D${from}&date_start%3C${to}`);
     if (!Array.isArray(list) || !list.length) return null;
     list.sort((a, b) => Date.parse(a.date_start) - Date.parse(b.date_start));
     const sessions = [];
@@ -300,8 +307,8 @@
   }
   async function loadWeekend(race) {
     if (!window.sessionsOf(race).length) return null;
-    const saved = await getStatic('weekend-' + race.id);
-    if ((saved && saved.complete) || !inWeekend(race)) return saved;
+    const saved = await getStatic('weekend-' + race.id, race.year);
+    if ((saved && saved.complete) || !inWeekend(race) || isPast(race.year)) return saved;
     return (await getLive('weekend-' + race.id)) || saved;
   }
 
@@ -419,17 +426,19 @@
 
   // ---------- tabla del campeonato ----------
   // Se guarda una hora en el navegador: cambia solo después de cada carrera.
-  async function fetchStandings() {
+  async function fetchStandings(year) {
+    const y = yearOf(year);
     const [d, c] = await Promise.all([
-      getJSON(`${JOLPICA}/2026/driverstandings.json?limit=40`),
-      getJSON(`${JOLPICA}/2026/constructorstandings.json?limit=40`)
+      getJSON(`${JOLPICA}/${y}/driverstandings.json?limit=40`),
+      getJSON(`${JOLPICA}/${y}/constructorstandings.json?limit=40`)
     ]);
     const dl = d.MRData.StandingsTable.StandingsLists[0];
     const cl = c.MRData.StandingsTable.StandingsLists[0];
     if (!dl && !cl) return null;
     const round = (dl && dl.round) || (cl && cl.round) || null;
-    const rr = round ? (await seasonRaces()).find((x) => String(x.round) === String(round)) : null;
+    const rr = round ? (await seasonRaces(y)).find((x) => String(x.round) === String(round)) : null;
     return {
+      year: y,
       round,
       lastRaceDate: rr ? rr.date : null,
       drivers: dl ? dl.DriverStandings.map((x) => ({
@@ -449,13 +458,14 @@
 
   // Navegador → archivo guardado si está al día → /api/data → API directa → archivo aunque esté viejo.
   // Recién terminada una sprint o carrera se saltea el archivo y el navegador guarda solo 10 minutos.
-  async function cachedOrFetch(key, fileName, fetcher) {
-    const fresh = pointsJustScored();
+  async function cachedOrFetch(key, fileName, fetcher, year) {
+    const past = isPast(year);
+    const fresh = !past && pointsJustScored();
     const c = cacheGet(key);
-    if (c && Date.now() - c.at < (fresh ? 600000 : 3600000) && upToDate(c.data)) return c.data;
-    const saved = await getStatic(fileName);
-    if (saved && upToDate(saved) && !fresh) { cacheSet(key, { at: Date.now(), data: saved }); return saved; }
-    let data = await getLive(fileName);
+    if (c && Date.now() - c.at < (fresh ? 600000 : 3600000) && upToDate(c.data, year)) return c.data;
+    const saved = await getStatic(fileName, year);
+    if (saved && upToDate(saved, year) && !fresh) { cacheSet(key, { at: Date.now(), data: saved }); return saved; }
+    let data = past ? null : await getLive(fileName);
     if (!data) {
       try { data = await fetcher(); } catch (e) { if (!saved) throw e; }
     }
@@ -463,7 +473,7 @@
     return saved;
   }
 
-  const loadStandings = () => cachedOrFetch('standings', 'standings', fetchStandings);
+  const loadStandings = (year) => cachedOrFetch('standings:' + yearOf(year), 'standings', () => fetchStandings(year), year);
 
   const teamName = (n) => String(n || '').replace(/\s+F1 Team$/i, '');
 
@@ -501,11 +511,12 @@
   // ---------- temporada de Franco + duelo con su compañero ----------
   const num = (t) => (/^\d+$/.test(String(t)) ? Number(t) : null);
 
-  async function driverSeason(id) {
+  async function driverSeason(id, year) {
+    const y = yearOf(year);
     const [res, qual, spr] = await Promise.all([
-      getJSON(`${JOLPICA}/2026/drivers/${id}/results.json?limit=100`),
-      getJSON(`${JOLPICA}/2026/drivers/${id}/qualifying.json?limit=100`),
-      getJSON(`${JOLPICA}/2026/drivers/${id}/sprint.json?limit=100`).catch(() => null)
+      getJSON(`${JOLPICA}/${y}/drivers/${id}/results.json?limit=100`),
+      getJSON(`${JOLPICA}/${y}/drivers/${id}/qualifying.json?limit=100`),
+      getJSON(`${JOLPICA}/${y}/drivers/${id}/sprint.json?limit=100`).catch(() => null)
     ]);
     const races = {};
     for (const r of res.MRData.RaceTable.Races || []) {
@@ -527,19 +538,20 @@
     return { races, quali, sprint };
   }
 
-  async function fetchSeason(standings) {
-    const st = standings || await loadStandings();
+  async function fetchSeason(standings, year) {
+    const y = yearOf(year || (standings && standings.year));
+    const st = standings || await loadStandings(y);
     if (!st) return null;
     const me = st.drivers.find((d) => d.me);
     const mate = st.drivers.find((d) => !d.me && /alpine/i.test(d.team));
     const meId = (me && me.id) || 'colapinto';
     const mateId = (mate && mate.id) || 'gasly';
-    const [a, b] = await Promise.all([driverSeason(meId), driverSeason(mateId)]);
-    return { round: st.round, lastRaceDate: st.lastRaceDate || null,
+    const [a, b] = await Promise.all([driverSeason(meId, y), driverSeason(mateId, y)]);
+    return { year: y, round: st.round, lastRaceDate: st.lastRaceDate || null,
       me: me || { last: 'Colapinto' }, mate: mate || { last: 'Gasly' }, a, b };
   }
 
-  const loadSeason = () => cachedOrFetch('season', 'season', () => fetchSeason());
+  const loadSeason = (year) => cachedOrFetch('season:' + yearOf(year), 'season', () => fetchSeason(null, year), year);
 
   function cumulative(d) {
     const rounds = [...new Set([...Object.keys(d.races), ...Object.keys(d.sprint)].map(Number))].sort((x, y) => x - y);

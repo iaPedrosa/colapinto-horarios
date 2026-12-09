@@ -16,5 +16,9 @@
       "source": "/(.*)\\.(png|svg)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
     }
+  ],
+  "redirects": [
+    { "source": "/gp/barcelona", "destination": "/2026/gp/barcelona", "permanent": true },
+    { "source": "/gp/paises-bajos", "destination": "/2026/gp/paises-bajos", "permanent": true }
   ]
 }

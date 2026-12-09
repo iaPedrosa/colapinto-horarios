@@ -17,23 +17,33 @@ const SITE = 'https://' + (process.env.SITE_DOMAIN || process.env.VERCEL_PROJECT
 const ctx = vm.createContext({ console });
 ctx.window = ctx;
 for (const f of ['races.js', 'results.js', 'poster.js', 'seo.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-const { RACES, Seo, Poster } = ctx;
+const { RACES, Seo, Poster, SEASON, ARCHIVE } = ctx;
 // La placa ya escrita: sin cuenta regresiva (cambia cada segundo; la agrega la página).
 Poster.state.countdown = false;
 
-const readData = (name) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data', name + '.json'), 'utf8')); } catch { return null; } };
+// data/<archivo>.json es la temporada en curso; data/<año>/<archivo>.json, las anteriores.
+const readData = (name, y = SEASON) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data', ctx.dataDir(y) + name + '.json'), 'utf8')); } catch { return null; } };
+const allRaces = [SEASON, ...ARCHIVE].flatMap((y) => ctx.racesOf(y));
+const now = Date.now();
+// Antes de la primera carrera de la temporada, /tabla y /temporada muestran la anterior (como la página).
+const statsYear = Date.parse(RACES[0].end) <= now || !ARCHIVE.length ? SEASON : ARCHIVE[0];
+const byYear = Object.fromEntries([SEASON, ...ARCHIVE].map((y) => [y, { standings: readData('standings', y), season: readData('season', y) }]));
+const key = (r) => ctx.raceKey(r);
 const data = {
-  standings: readData('standings'),
-  season: readData('season'),
-  race: Object.fromEntries(RACES.map((r) => [r.id, readData('race-' + r.id)])),
-  weekend: Object.fromEntries(RACES.map((r) => [r.id, readData('weekend-' + r.id)])),
-  weatherOf: Object.fromEntries(RACES.map((r) => [r.id, readData('weather-' + r.id)])),
+  year: statsYear,
+  standings: byYear[statsYear].standings,
+  season: byYear[statsYear].season,
+  race: Object.fromEntries(allRaces.map((r) => [key(r), readData('race-' + r.id, r.year)])),
+  weekend: Object.fromEntries(allRaces.map((r) => [key(r), readData('weekend-' + r.id, r.year)])),
+  weatherOf: Object.fromEntries(RACES.map((r) => [key(r), readData('weather-' + r.id)])),
   circuits: readData('circuits'),
   career: readData('career')
 };
+// Datos de una temporada anterior para sus páginas (/2026, /2026/tabla, /2026/gp/<id>).
+const yearData = (y) => ({ ...data, year: y, archive: true, standings: byYear[y].standings, season: byYear[y].season });
 // Datos de un GP para su página (y para la principal, que muestra el próximo).
-const gpData = (r) => ({ ...data, race: data.race[r.id], weekend: data.weekend[r.id], weather: data.weatherOf[r.id] });
-for (const r of RACES) if (data.weekend[r.id]) Poster.state.weekend[r.id] = data.weekend[r.id];
+const gpData = (r) => ({ ...(r.year === SEASON ? data : yearData(r.year)), race: data.race[key(r)], weekend: data.weekend[key(r)], weather: data.weatherOf[key(r)] });
+for (const r of allRaces) if (data.weekend[key(r)]) Poster.state.weekend[key(r)] = data.weekend[key(r)];
 
 // --- copiar archivos estáticos ---
 fs.rmSync(DIST, { recursive: true, force: true });
@@ -77,19 +87,20 @@ const crumbs = (items) => ({
 });
 
 // Placa de cada página, como la dibuja la página en una pantalla de computadora angosta (1080 de ancho).
-function posterFor(kind, r, slug) {
+function posterFor(kind, r, slug, d = data) {
   if (kind === 'pais') {
     const c = Seo.countryBySlug(slug), up = Seo.upcoming(now);
     return up.days ? Poster.schedule(up, { tz: c.tz, label: Seo.countryLabel(c, up) }) : '';
   }
   if (kind === 'ficha') kind = 'temporada';
-  if (kind === 'tabla') return data.standings ? Poster.standings(data.standings, { twoCols: true }) : '';
-  if (kind === 'temporada') return data.season ? Poster.season(data.season, { width: 920 }) : '';
-  if (Date.parse(r.end) > now || !data.race[r.id]) return r.days ? Poster.schedule(r) : '';
-  return Poster.results(r, data.race[r.id], { width: 920 });
+  if (kind === 'tabla') return d.standings ? Poster.standings(d.standings, { twoCols: true, year: d.year }) : '';
+  if (kind === 'temporada') return d.season ? Poster.season(d.season, { width: 920, year: d.year }) : '';
+  if (Date.parse(r.end) > now || !data.race[key(r)]) return r.days ? Poster.schedule(r) : '';
+  return Poster.results(r, data.race[key(r)], { width: 920 });
 }
 
 function write(file, p, extraLD = [], posterHTML = '') {
+  fs.mkdirSync(path.dirname(path.join(DIST, file)), { recursive: true });
   let html = template
     .replace(/<!--seo[\s\S]*?<!--\/seo-->/, head(p, extraLD))
     .replace(/<!--poster-->[\s\S]*?<!--\/poster-->/, posterHTML)
@@ -97,7 +108,6 @@ function write(file, p, extraLD = [], posterHTML = '') {
   fs.writeFileSync(path.join(DIST, file), html);
 }
 
-const now = Date.now();
 const pages = [];
 const home = Seo.page('home', null, gpData(Seo.upcoming(now)), now);
 write('index.html', home, [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'Horarios Colapinto', alternateName: 'Horarios de Franco Colapinto', url: SITE + '/', inLanguage: 'es-AR' }], posterFor('home', Seo.upcoming(now)));
@@ -117,6 +127,26 @@ for (const kind of ['tabla', 'temporada']) {
   const p = Seo.page('ficha', null, data, now);
   write('franco-colapinto.html', p, [crumbs([['Horarios Colapinto', '/'], ['Franco Colapinto', p.path]])], posterFor('ficha'));
   pages.push([p.path, 0.8]);
+}
+// Temporadas anteriores: resumen, tabla final y el resultado de cada GP.
+for (const y of ARCHIVE) {
+  const d = yearData(y);
+  const crumbY = ['Resultados ' + y, '/' + y];
+  {
+    const p = Seo.page('temporada', null, d, now);
+    write(`${y}.html`, p, [crumbs([['Horarios Colapinto', '/'], crumbY])], posterFor('temporada', null, null, d));
+    pages.push([p.path, 0.6]);
+  }
+  {
+    const p = Seo.page('tabla', null, d, now);
+    write(`${y}/tabla.html`, p, [crumbs([['Horarios Colapinto', '/'], crumbY, ['Tabla final ' + y, p.path]])], posterFor('tabla', null, null, d));
+    pages.push([p.path, 0.5]);
+  }
+  for (const r of ctx.racesOf(y)) {
+    const p = Seo.page('gp', r, gpData(r), now);
+    write(`${y}/gp/${r.id}.html`, p, [crumbs([['Horarios Colapinto', '/'], crumbY, [`${r.gp} ${y}`, p.path]])], posterFor('gp', r));
+    pages.push([p.path, 0.4]);
+  }
 }
 for (const c of Seo.countries) {
   const p = Seo.page('pais', null, gpData(Seo.upcoming(now)), now, c.slug);
