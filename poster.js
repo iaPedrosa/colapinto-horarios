@@ -6,11 +6,11 @@
   const clock = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#74ACDF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
   const DUR = window.sessionDur;
 
-  // Ancho de la placa (cambia en pantalla ancha) y resultado de Franco en cada sesión (id del GP → datos).
+  // Ancho de la placa (cambia en pantalla ancha) y resultado de Franco en cada sesión (raceKey del GP → datos).
   const state = { W: 1080, weekend: {}, countdown: true };
 
   function sessionRes(r, name) {
-    const w = state.weekend[r.id];
+    const w = state.weekend[window.raceKey(r)];
     const x = w && w.sessions.find((s) => s.name === name);
     if (!x) return '';
     return `<span class="s-res">${x.dsq ? 'DSQ' : x.dns ? 'DNS' : x.dnf ? 'DNF' : 'P' + x.pos}</span>`;
@@ -127,9 +127,11 @@
   }
 
   // ---------- resultados ----------
+  // En las temporadas anteriores el año va en la placa (si no, parece de la temporada en curso).
+  const f1Year = (y) => (y && y !== window.SEASON ? `FÓRMULA 1 ${y}` : 'FÓRMULA 1');
   function resultsHead(r) {
     return `
-      <div class="kicker">FÓRMULA 1 · FECHA ${r.round} · ${esc(r.track.toUpperCase())}</div>
+      <div class="kicker">${f1Year(r.year)} · FECHA ${r.round} · ${esc(r.track.toUpperCase())}</div>
       <div class="name">Franco Colapinto</div>
       <div class="gp-row">
         <div class="gp-tag">${esc(r.gp.toUpperCase())}</div>
@@ -145,18 +147,24 @@
   const results = (r, data, opts) => resultsShell(window.Results.render(r, data, resultsHead(r), opts), true);
 
   // ---------- tabla y temporada ----------
-  const head = (title, tag, round) => `<div class="hd">
-    <div class="kicker">FÓRMULA 1 · TEMPORADA 2026${round ? ' · TRAS LA FECHA ' + round : ''}</div>
+  // year: temporada que se muestra (por defecto la que está en curso). Una temporada anterior dice "FINAL".
+  const head = (title, tag, round, year) => {
+    const y = year || window.SEASON;
+    const past = y !== window.SEASON;
+    return `<div class="hd">
+    <div class="kicker">FÓRMULA 1 · TEMPORADA ${y}${past ? ' · FINAL' : round ? ' · TRAS LA FECHA ' + round : ''}</div>
     <div class="name">${title}</div>
-    <div class="gp-row"><div class="gp-tag">${tag}</div></div></div>`;
-  const seasonHead = (round) => head('Franco Colapinto', 'SU TEMPORADA', round);
-  const standingsHead = (round) => head('Campeonato', 'PILOTOS Y CONSTRUCTORES', round);
+    <div class="gp-row"><div class="gp-tag">${tag}</div>${past ? `<div class="gp-dates">${y}</div>` : ''}</div></div>`;
+  };
+  const seasonHead = (round, year) => head('Franco Colapinto', 'SU TEMPORADA', round, year);
+  const standingsHead = (round, year) => head('Campeonato', 'PILOTOS Y CONSTRUCTORES', round, year);
   const shell = (cls, inner, src) => `${backdrop(false)}<div class="content res${cls}">${inner}</div>
     ${src ? '<div class="r-src">DATOS: JOLPICA-F1</div>' : ''}${FOOTER}`;
   const seasonShell = (inner, src) => shell('', inner, src);
   const standingsShell = (inner, src) => shell(' st', inner, src);
-  const season = (d, opts) => seasonShell(seasonHead(d.round) + window.Results.renderSeason(d, opts), true);
-  const standings = (d, opts) => standingsShell(standingsHead(d.round) + `<div class="full">${window.Results.renderStandings(d, opts)}</div>`, true);
+  const yr = (d, opts) => (opts && opts.year) || (d && d.year) || window.SEASON;
+  const season = (d, opts) => seasonShell(seasonHead(d.round, yr(d, opts)) + window.Results.renderSeason(d, opts), true);
+  const standings = (d, opts) => standingsShell(standingsHead(d.round, yr(d, opts)) + `<div class="full">${window.Results.renderStandings(d, opts)}</div>`, true);
 
   window.Poster = {
     state, nextSession, fmtLeft, msgBlock, shareSign, local,

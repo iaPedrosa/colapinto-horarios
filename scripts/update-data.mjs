@@ -43,7 +43,7 @@ if (process.env.JOLPICA_URL || process.env.OPENF1_URL) {
 for (const f of ['races.js', 'results.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
 }
-const { RACES, Results } = window;
+const { RACES, Results, SEASON } = window;
 
 const file = (name) => path.join(DATA, name + '.json');
 const readJSON = (name) => { try { return JSON.parse(fs.readFileSync(file(name), 'utf8')); } catch { return null; } };
@@ -112,13 +112,17 @@ const jget = async (p) => {
   return (await res.json()).MRData;
 };
 const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 1.5 * 86400000;
-const HISTORY_YEARS = [2024, 2025];
+// Las dos temporadas anteriores (para la previa de cada circuito) y todas las de Franco (para su ficha).
+const HISTORY_YEARS = [SEASON - 2, SEASON - 1];
+const CAREER_YEARS = Array.from({ length: SEASON - 2024 }, (_, i) => 2024 + i);   // 2024 … año anterior
 
-// 4) Circuitos: dónde queda cada GP y qué pasó ahí en 2024 y 2025 (ganador, vueltas, resultado de Franco).
-//    Son datos del pasado: se arma una vez y no se vuelve a pedir.
+// 4) Circuitos: dónde queda cada GP y qué pasó ahí en las dos temporadas anteriores (ganador, vueltas, resultado de Franco).
+//    Son datos del pasado: se arma una vez (cuando la API ya tiene el calendario de la temporada) y no se vuelve a pedir.
 try {
-  if (!readJSON('circuits')) {
-    const cal = (await jget('2026.json?limit=40')).RaceTable.Races;
+  const prevCircuits = readJSON('circuits');
+  if (!prevCircuits || RACES.some((r) => !prevCircuits[r.id])) {
+    const cal = (await jget(`${SEASON}.json?limit=40`)).RaceTable.Races;
+    if (!cal.length) throw new Error(`la API todavía no tiene el calendario ${SEASON}`);
     const past = {};
     for (const y of HISTORY_YEARS) {
       const winners = (await jget(`${y}/results/1.json?limit=40`)).RaceTable.Races;
@@ -182,9 +186,10 @@ try {
 try {
   const prev = readJSON('career') || {};
   const out = { ...prev };
-  for (const y of [...HISTORY_YEARS, 2026]) {
+  for (const y of [...CAREER_YEARS, SEASON]) {
     if (prev[y] && prev[y].final) continue;
     const res = (await jget(`${y}/drivers/colapinto/results.json?limit=40`)).RaceTable.Races.map((r) => r.Results[0]);
+    if (!res.length) continue;   // temporada que todavía no empezó
     const qual = (await jget(`${y}/drivers/colapinto/qualifying.json?limit=40`)).RaceTable.Races.map((r) => Number(r.QualifyingResults[0].position));
     const st = (await jget(`${y}/drivers/colapinto/driverstandings.json`)).StandingsTable.StandingsLists[0];
     const ds = st && st.DriverStandings[0];
@@ -198,7 +203,7 @@ try {
       inPoints: res.filter((r) => Number(r.points) > 0).length,
       dnf: res.filter((r) => !/^\d+$/.test(r.positionText)).length,
       bestQuali: qual.length ? Math.min(...qual) : null,
-      final: y < 2026
+      final: y < SEASON
     };
   }
   if (writeIfChanged('career', out)) changed++;

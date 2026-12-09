@@ -1,6 +1,6 @@
-# Franco Colapinto · Horarios 2026
+# Franco Colapinto · Horarios 2027
 
-Página web con los horarios **en hora argentina (GMT−3)** de cada Gran Premio de Franco Colapinto en la temporada 2026 de Fórmula 1, y los resultados de las fechas ya disputadas.
+Página web con los horarios **en hora argentina (GMT−3)** de cada Gran Premio de Franco Colapinto en la temporada 2027 de Fórmula 1, los resultados de las fechas ya disputadas y los de la temporada 2026 completa.
 
 - Al entrar se muestra automáticamente la **próxima carrera**.
 - Con las flechas (o deslizando en el celular, o con ← → del teclado) se navega al resto de los GP.
@@ -12,6 +12,16 @@ Página web con los horarios **en hora argentina (GMT−3)** de cada Gran Premio
 - **Horarios por país**: `/mexico`, `/espana`, `/chile`, `/colombia`, `/uruguay` y `/peru` muestran la placa en la hora de ese país. La principal sigue siendo Argentina.
 - **Ficha de Franco** (`/franco-colapinto`): quién es, de dónde viene y sus números en cada temporada (los datos biográficos están chequeados en Wikipedia y escritos en `seo.js`).
 - **Crónica y previa** de cada GP, abajo de la placa: cómo le fue en cada sesión comparado con su compañero, el circuito, qué pasó ahí en 2024 y 2025 y el pronóstico del clima.
+
+## Temporadas anteriores
+
+- `/2026` muestra la temporada 2026 de Franco; `/2026/tabla`, la tabla final; `/2026/gp/<id>`, el resultado de cada GP.
+- En la barra de abajo, el botón **2026** entra a esa temporada (las flechas recorren sus GP) y **2026 ✕** vuelve a la actual.
+- Antes de la primera carrera de 2027, `/tabla` y `/temporada` muestran la tabla final y la temporada 2026.
+- Los datos de 2026 están en `data/2026/` y ya no se actualizan.
+
+**Cambio de temporada** (por ejemplo, a fines de 2027): mover los archivos de `data/` (menos `career.json`) a `data/2027/`,
+cargar el calendario nuevo en `races.js`, sumarlo a `SEASONS` y cambiar `SEASON`.
 
 ## Resultados
 
@@ -36,7 +46,7 @@ Los resultados suelen aparecer unas horas después de la carrera. Una vez comple
 
 La carpeta `data/` es la base de datos: un JSON por GP (`race-*.json`), uno por fin de semana con el
 resultado de Franco (y de su compañero) en cada sesión (`weekend-*.json`), la tabla (`standings.json`), la temporada (`season.json`),
-los circuitos con lo que pasó en 2024 y 2025 (`circuits.json`, se arma una sola vez), el pronóstico del clima del próximo GP
+los circuitos con lo que pasó en las dos temporadas anteriores (`circuits.json`, se arma una sola vez), el pronóstico del clima del próximo GP
 (`weather-*.json`, de Open-Meteo, desde 10 días antes) y la carrera de Franco año por año (`career.json`).
 
 - `scripts/update-data.mjs` los descarga. Lo corre GitHub Actions (`.github/workflows/update-data.yml`)
@@ -59,6 +69,6 @@ y el texto de abajo de la placa (`seo.js`) y la placa ya dibujada (`poster.js`),
 
 ## Actualizar horarios
 
-El calendario está en el arreglo `RACES` dentro de `races.js`. El campo `end` indica cuándo termina la carrera: pasado ese momento la página salta sola al siguiente GP.
+El calendario está en `races.js` (`RACES_2027`; la temporada en curso es `SEASON`). El campo `end` indica cuándo termina la carrera: pasado ese momento la página salta sola al siguiente GP.
 
 Horarios tomados del calendario oficial de formula1.com y convertidos a hora argentina.

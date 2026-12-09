@@ -3,6 +3,8 @@
 // (que deja cada página ya escrita en el HTML, para que Google la lea sin JavaScript).
 (function () {
   const RACES = window.RACES;
+  const SEASON = window.SEASON;
+  const listOf = (y) => window.racesOf(y) || RACES;
   const AR = 'America/Argentina/Buenos_Aires';
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -69,33 +71,56 @@
     return `<p>${text}</p>`;
   }
 
-  function calendar(season, t, currentId) {
-    const items = RACES.map((r) => {
-      const res = finished(r, t) ? seasonResult(season, r) : null;
+  // Calendario de una temporada (year), con el resultado de Franco en las fechas ya corridas.
+  function calendar(season, t, currentId, year = SEASON) {
+    const list = listOf(year);
+    // La temporada guardada tiene que ser la de este calendario (antes de que arranque una, la guardada es la anterior).
+    const sz = season && season.year === year ? season : null;
+    const items = list.map((r) => {
+      const res = finished(r, t) ? seasonResult(sz, r) : null;
       const tag = res ? ` · <b>${res.pos != null ? 'P' + res.pos : 'abandono'}</b>` : finished(r, t) ? '' : r === upcoming(t) ? ' · <b>próxima</b>' : '';
       const label = `Fecha ${r.round}: ${esc(r.gp)}`;
-      return `<li${r.id === currentId ? ' aria-current="page"' : ''}><a href="/gp/${r.id}">${label}</a> <span>${esc(r.dates)}${tag}</span></li>`;
+      return `<li${r.id === currentId ? ' aria-current="page"' : ''}><a href="${window.gpPath(r)}">${label}</a> <span>${esc(r.dates)}${tag}</span></li>`;
     }).join('');
-    return `<h2>Calendario 2026 de Colapinto</h2><ol class="i-cal">${items}</ol>`;
+    const title = year === SEASON ? `Calendario ${year} de Colapinto` : `Resultados ${year} de Colapinto, fecha por fecha`;
+    return `<h2>${title}</h2><ol class="i-cal">${items}</ol>`;
+  }
+  // Antes de la primera carrera: dónde y cuándo arranca la temporada, y link a la anterior.
+  function preseason(t) {
+    const first = RACES[0], rs = raceSession(first);
+    if (!rs || Date.parse(first.end) <= t) return '';
+    const prev = window.ARCHIVE[0];
+    return `<p>La temporada ${SEASON} arranca con el <a href="${window.gpPath(first)}">${esc(first.gp)}</a>, el ${longDay(rs.at)} a las ${rs.time} (hora argentina).
+      ${prev ? `Mientras tanto, <a href="/${prev}">mirá cómo le fue a Franco en ${prev}</a>.` : ''}</p>`;
   }
 
   // La tabla completa está en la placa; acá, un resumen.
-  function standingsText(st) {
+  function standingsText(st, year = SEASON) {
     if (!st) return '<p>La tabla del campeonato no está disponible en este momento.</p>';
     const [p1, p2] = st.drivers, [c1] = st.teams;
     const me = st.drivers.find((x) => x.me), alp = st.teams.find((x) => x.me);
-    return `<p>Tras la fecha ${esc(st.round)} del Mundial de Fórmula 1 2026, <b>${esc(p1.name)}</b> (${esc(p1.team)}) lidera el campeonato de pilotos con
+    if (year !== SEASON) {
+      return `<p><b>${esc(p1.name)}</b> (${esc(p1.team)}) fue campeón del Mundial de Fórmula 1 ${year} con ${p1.pts} puntos, ${p1.pts - p2.pts} más que ${esc(p2.name)}.
+        <b>${esc(c1.name)}</b> ganó el campeonato de constructores con ${c1.pts} puntos.
+        ${me ? `Franco Colapinto terminó <b>${esc(me.pos)}.º con ${me.pts} puntos</b>` : ''}${alp ? ` y Alpine fue ${esc(alp.pos)}.º entre los equipos, con ${alp.pts}` : ''}.</p>`;
+    }
+    return `<p>Tras la fecha ${esc(st.round)} del Mundial de Fórmula 1 ${year}, <b>${esc(p1.name)}</b> (${esc(p1.team)}) lidera el campeonato de pilotos con
       ${p1.pts} puntos, ${p1.pts - p2.pts} más que ${esc(p2.name)}. En constructores manda <b>${esc(c1.name)}</b> con ${c1.pts} puntos.
       ${me ? `Franco Colapinto es <b>${esc(me.pos)}.º con ${me.pts} puntos</b>` : ''}${alp ? ` y Alpine está ${esc(alp.pos)}.º entre los equipos, con ${alp.pts}` : ''}.</p>`;
   }
 
-  function seasonBlock(sz) {
+  function seasonBlock(sz, year = SEASON) {
     if (!sz) return '<p>Los datos de la temporada no están disponibles en este momento.</p>';
     const A = Object.values(sz.a.races).sort((x, y) => x.round - y.round);
     const done = A.filter((x) => x.pos != null);
     const best = done.reduce((m, x) => (!m || x.pos < m.pos ? x : m), null);
     const inPts = A.filter((x) => x.points > 0).length;
     const mate = sz.mate.name || sz.mate.last;
+    if (year !== SEASON) {
+      return `<p>Franco Colapinto terminó la temporada ${year} con <b>${sz.me.pts} puntos</b>${sz.me.pos ? `, <b>${sz.me.pos}.º</b> en el campeonato de pilotos` : ''}, con Alpine.
+        Su mejor resultado fue ${best ? `un <b>P${best.pos}</b>` : '—'} y sumó puntos en ${inPts} de ${A.length} carreras.
+        Su compañero de equipo, ${esc(mate)}, hizo ${sz.mate.pts} puntos. Tocá cada fecha de abajo para ver el resultado completo.</p>`;
+    }
     return `<p>Tras la fecha ${esc(sz.round)}, Franco Colapinto suma <b>${sz.me.pts} puntos</b> y está ${sz.me.pos ? `<b>${sz.me.pos}.º</b> en el campeonato de pilotos` : 'en el campeonato'} con Alpine.
       Su mejor resultado es ${best ? `un <b>P${best.pos}</b>` : '—'} y terminó en los puntos en ${inPts} de ${A.length} carreras.
       Su compañero de equipo, ${esc(mate)}, tiene ${sz.mate.pts} puntos.</p>`;
@@ -158,7 +183,7 @@
           const fin = /^\d+$/.test(f.pos) ? `terminó P${f.pos}` : 'abandonó';
           s += ` y Franco, con ${esc(f.team)}, largó ${f.grid === '0' ? 'desde boxes' : 'P' + f.grid} y ${fin}${f.points ? ` (${f.points} ${f.points === 1 ? 'punto' : 'puntos'})` : ''}`;
         } else {
-          s += h.year === 2024 ? '; Franco todavía no había debutado en la Fórmula 1' : '; Franco no corrió esa carrera';
+          s += h.year <= 2024 ? '; Franco todavía no había debutado en la Fórmula 1' : '; Franco no corrió esa carrera';
         }
         parts.push(s + '.');
       }
@@ -285,7 +310,8 @@
 
   // Links a las demás páginas, al pie de todas.
   function moreLinks(currentPath) {
-    const items = [['/', 'Próxima carrera en hora argentina'], ['/tabla', 'Tabla de la Fórmula 1 2026'], ['/temporada', 'La temporada de Franco'],
+    const items = [['/', 'Próxima carrera en hora argentina'], ['/tabla', `Tabla de la Fórmula 1 ${SEASON}`], ['/temporada', 'La temporada de Franco'],
+      ...window.ARCHIVE.flatMap((y) => [['/' + y, `Resultados ${y}`], [`/${y}/tabla`, `Tabla final ${y}`]]),
       ['/franco-colapinto', 'Quién es Franco Colapinto'], ...COUNTRY_PAGES.map((c) => ['/' + c.slug, `Horarios en ${c.name}`])]
       .filter(([p]) => p !== currentPath);
     return `<h2>Más de Colapinto</h2><ul class="i-more">${items.map(([p, t]) => `<li><a href="${p}">${t}</a></li>`).join('')}</ul>`;
@@ -294,12 +320,15 @@
   // ---------- páginas ----------
   // kind: 'home' | 'gp' | 'tabla' | 'temporada' | 'ficha' | 'pais' (slug = país).
   // d: { race, weekend, standings, season, circuits, weather, career } (lo que haya).
+  //   d.year: temporada de la tabla/temporada que se muestra (antes de que arranque una temporada, la anterior).
+  //   d.archive: true en las páginas de una temporada anterior (/2026, /2026/tabla).
   function page(kind, race, d = {}, t = Date.now(), slug) {
     const p = pageBody(kind, race, d, t, slug);
     return { ...p, body: p.body + moreLinks(p.path) };
   }
   function pageBody(kind, race, d, t, slug) {
-    const year = 2026;
+    const year = kind === 'tabla' || kind === 'temporada' ? (d.year || SEASON) : ((race && race.year) || SEASON);
+    const past = year !== SEASON;
     if (kind === 'ficha') {
       return {
         path: '/franco-colapinto',
@@ -322,23 +351,26 @@
         jsonld: rs ? eventLD(r, '/' + c.slug) : null
       };
     }
+    // Antes de la primera carrera, /tabla y /temporada muestran la temporada anterior y avisan cuándo arranca la nueva.
+    const pre = past && !d.archive ? preseason(t) : '';
     if (kind === 'tabla') {
       const round = d.standings && d.standings.round;
       return {
-        path: '/tabla',
-        title: `Tabla de la Fórmula 1 ${year}: pilotos y constructores`,
-        description: `Posiciones del Mundial de Fórmula 1 ${year}${round ? ` tras la fecha ${round}` : ''}: campeonato de pilotos y de constructores, con Franco Colapinto y Alpine.`,
-        h1: `Tabla de posiciones de la Fórmula 1 ${year}`,
-        body: standingsText(d.standings) + calendar(d.season, t)
+        path: d.archive ? `/${year}/tabla` : '/tabla',
+        title: past ? `Tabla final de la Fórmula 1 ${year}: pilotos y constructores` : `Tabla de la Fórmula 1 ${year}: pilotos y constructores`,
+        description: past ? `Posiciones finales del Mundial de Fórmula 1 ${year}: campeonato de pilotos y de constructores, con Franco Colapinto y Alpine.`
+          : `Posiciones del Mundial de Fórmula 1 ${year}${round ? ` tras la fecha ${round}` : ''}: campeonato de pilotos y de constructores, con Franco Colapinto y Alpine.`,
+        h1: past ? `Tabla final de la Fórmula 1 ${year}` : `Tabla de posiciones de la Fórmula 1 ${year}`,
+        body: pre + standingsText(d.standings, year) + calendar(d.season, t, null, year) + (pre ? calendar(null, t) : '')
       };
     }
     if (kind === 'temporada') {
       return {
-        path: '/temporada',
-        title: `Franco Colapinto ${year}: temporada, puntos y resultados`,
+        path: d.archive ? `/${year}` : '/temporada',
+        title: past ? `Franco Colapinto en ${year}: resultados de toda la temporada` : `Franco Colapinto ${year}: temporada, puntos y resultados`,
         description: `La temporada ${year} de Franco Colapinto en Alpine: puntos, mejor resultado, resultado de cada Gran Premio y duelo con su compañero de equipo.`,
-        h1: `Temporada ${year} de Franco Colapinto`,
-        body: seasonBlock(d.season) + calendar(d.season, t)
+        h1: past ? `Resultados ${year} de Franco Colapinto` : `Temporada ${year} de Franco Colapinto`,
+        body: pre + seasonBlock(d.season, year) + calendar(d.season, t, null, year) + (pre ? calendar(null, t) : '')
       };
     }
     const r = race || upcoming(t);
@@ -349,7 +381,7 @@
     const where = `${r.track}${r.sub && !/sprint|noche/i.test(r.sub) ? ', ' + r.sub : ''}`;
     let intro, body;
     if (!done && rs) {
-      intro = `<p>La carrera del <b>${esc(r.gp)}</b> es <b>${esc(when)}</b>. Es la fecha ${r.round} de 23 del Mundial de Fórmula 1 ${year} y se corre en ${esc(where)}.
+      intro = `<p>La carrera del <b>${esc(r.gp)}</b> es <b>${esc(when)}</b>. Es la fecha ${r.round} de ${RACES.length} del Mundial de Fórmula 1 ${year} y se corre en ${esc(where)}.
         ${r.sprint ? 'Es un fin de semana con carrera sprint.' : ''}${quali ? ` La clasificación es el ${longDay(quali.at)} a las ${quali.time}.` : ''}
         Todos los horarios de arriba están en hora argentina (GMT−3), igual que en Uruguay.</p>`;
       body = intro + scheduleTable(r) + chronicle(r, d.weekend, d.season && d.season.mate && d.season.mate.last, t)
@@ -358,12 +390,14 @@
       body = resultBlock(r, d.race) + chronicle(r, d.weekend, d.season && d.season.mate && d.season.mate.last, t);
     }
     if (kind === 'home') {
+      body = preseason(t) + body;
       body += `<h2>¿A qué hora corre Colapinto?</h2>
         <p>${done ? `La temporada ${year} ya terminó.` : `La próxima carrera de Franco Colapinto es el ${esc(r.gp)}, ${esc(when)}.`}
         Esta página muestra siempre la próxima fecha con la cuenta regresiva a la siguiente sesión, y cuando termina cada Gran Premio, el resultado de Franco:
         posición, largada, puntos, mejor vuelta, neumáticos y posición vuelta a vuelta.</p>`;
     }
-    body += calendar(d.season, t, kind === 'gp' ? r.id : null);
+    body += calendar(d.season, t, kind === 'gp' ? r.id : null, year);
+    if (past) body += `<p>¿Buscás la temporada ${SEASON}? <a href="${listOf(SEASON).some((x) => x.id === r.id) ? '/gp/' + r.id : '/'}">Mirá los horarios del ${listOf(SEASON).some((x) => x.id === r.id) ? esc(r.gp) + ' ' + SEASON : 'próximo GP'}</a>.</p>`;
 
     const gpYear = `${r.gp} ${year}`;
     const meta = kind === 'home' ? {
@@ -372,8 +406,8 @@
       description: `¿A qué hora corre Colapinto? Horarios en hora argentina de cada Gran Premio de Franco Colapinto en la Fórmula 1 ${year}${!done && rs ? `. Próxima carrera: ${r.gp}, ${longDay(rs.at)} a las ${rs.time}` : ''}. Resultados, tabla y temporada.`,
       h1: `Horarios de Franco Colapinto en la Fórmula 1 ${year}`
     } : done ? {
-      path: '/gp/' + r.id,
-      title: `Colapinto en el ${gpYear}: resultado y horarios`,
+      path: window.gpPath(r),
+      title: past ? `Colapinto en el ${gpYear}: resultado` : `Colapinto en el ${gpYear}: resultado y horarios`,
       description: `Cómo le fue a Franco Colapinto en el ${gpYear}: posición final, largada, puntos, mejor vuelta, neumáticos y el top 10 de la carrera.`,
       h1: `Franco Colapinto en el ${gpYear}`
     } : {
@@ -405,8 +439,8 @@
     return {
       '@context': 'https://schema.org',
       '@type': 'SportsEvent',
-      name: `${r.gp} 2026 de Fórmula 1`,
-      description: `${r.gp}, fecha ${r.round} del Mundial de Fórmula 1 2026 en ${r.track}${rs ? `. Carrera: ${rs.dow.toLowerCase()} ${rs.day} a las ${rs.time} (hora argentina)` : ''}. Horarios de Franco Colapinto (Alpine).`,
+      name: `${r.gp} ${r.year} de Fórmula 1`,
+      description: `${r.gp}, fecha ${r.round} del Mundial de Fórmula 1 ${r.year} en ${r.track}${rs ? `. Carrera: ${rs.dow.toLowerCase()} ${rs.day} a las ${rs.time} (hora argentina)` : ''}. Horarios de Franco Colapinto (Alpine).`,
       sport: 'Fórmula 1',
       startDate: start,
       endDate: rs ? isoAR(rs.at + 2 * 3600000) : r.raceDay,
@@ -416,7 +450,7 @@
       ...(rs ? { subEvent: ss.map((s) => ({
         '@type': 'SportsEvent',
         name: `${s.name} · ${r.gp}`,
-        description: `${s.name} del ${r.gp} 2026 de Fórmula 1, a las ${s.time} (hora argentina).`,
+        description: `${s.name} del ${r.gp} ${r.year} de Fórmula 1, a las ${s.time} (hora argentina).`,
         startDate: isoAR(s.at),
         endDate: isoAR(s.at + 3600000 * (s.name === 'Carrera' ? 2 : 1)),
         ...common

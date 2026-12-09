@@ -381,6 +381,15 @@ if (navigator.standalone) {
   .share-acts [hidden] { display: none; }
   .share-tip { margin: 0; font-weight: 600; font-size: 16px; color: var(--celeste); }
 
+  /* ---------- temporada anterior (botón de año) ---------- */
+  nav .year-btn {
+    width: auto; height: 40px; padding: 0 12px; border-radius: 999px; flex-shrink: 0; gap: 6px;
+    display: flex; align-items: center; font: 800 16px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em;
+  }
+  nav .year-btn[hidden] { display: none; }
+  nav .year-btn.on { background: var(--pink); border-color: var(--pink); color: var(--navy); }
+  nav .year-btn.on:hover { background: #FFA8CF; }
+
   @media (max-width: 480px) {
     .info { font-size: 18px; }
     .info h1 { font-size: 32px; }
@@ -388,8 +397,13 @@ if (navigator.standalone) {
     .seg button { padding: 0 8px; font-size: 14px; letter-spacing: .05em; }
     .top-row { gap: 6px; }
     nav .share-btn { width: 34px; height: 34px; }
+    nav .year-btn { height: 34px; padding: 0 9px; font-size: 14px; gap: 4px; }
     .where-gp { font-size: 18px; }
     .where-meta { font-size: 12px; letter-spacing: .08em; white-space: nowrap; }
+  }
+  @media (max-width: 380px) {
+    .seg button { padding: 0 6px; font-size: 13px; letter-spacing: .03em; }
+    nav .year-btn { padding: 0 7px; font-size: 13px; }
   }
 </style>
 </head>
@@ -404,6 +418,7 @@ if (navigator.standalone) {
 
 <nav aria-label="Grandes Premios">
   <div class="top-row">
+  <button type="button" id="yearBtn" class="year-btn" hidden></button>
   <div class="seg" id="seg" role="group" aria-label="Ver">
     <button type="button" id="segRes" aria-pressed="true">RESULTADOS</button>
     <button type="button" id="segSch" aria-pressed="false">HORARIOS</button>
@@ -446,20 +461,29 @@ if (navigator.standalone) {
 <script src="/poster.js"></script>
 <script src="/seo.js"></script>
 <script>
-const RACES = window.RACES;
+const SEASON = window.SEASON;
 const P = window.Poster;
-const weekend = P.state.weekend;
+const weekend = P.state.weekend;   // raceKey → resultado de Franco en cada sesión
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), frame = $('frame'), poster = $('poster');
 const now = Date.now();
-const upcomingIdx = (() => {
-  const i = RACES.findIndex((r) => Date.parse(r.end) > now);
-  return i === -1 ? RACES.length - 1 : i;
-})();
-let idx = upcomingIdx;
 
-$('dots').innerHTML = RACES.map(() => '<span></span>').join('');
+// Temporada que se está viendo: la que está en curso o una anterior (/2026), que muestra solo resultados.
+let year = SEASON;
+let RACES = window.racesOf(year);
+const past = () => year !== SEASON;
+const upcomingOf = (list) => {
+  const i = list.findIndex((r) => Date.parse(r.end) > now);
+  return i === -1 ? list.length - 1 : i;
+};
+let upcomingIdx = upcomingOf(RACES);
+let idx = upcomingIdx;
+// Antes de la primera carrera, la tabla y la temporada son las del año anterior (las de este año todavía están vacías).
+const seasonStarted = Date.parse(window.RACES[0].end) <= now;
+const statsYear = () => past() || seasonStarted || !window.ARCHIVE.length ? year : window.ARCHIVE[0];
+const dots = () => { $('dots').innerHTML = RACES.map(() => '<span></span>').join(''); };
+dots();
 
 // Tres formatos de placa:
 //   'm' celular (angosto y alto): 720 de ancho, estirada a lo alto para llenar la pantalla.
@@ -523,13 +547,29 @@ const finished = (r) => Date.parse(r.end) <= now;
 let view = 'gp';        // 'gp' (resultados si terminó, si no horarios), 'schedule', 'standings' o 'season'
 let token = 0;          // evita que una respuesta lenta pise otro GP
 
-// ---------- direcciones: /, /gp/<id>, /tabla, /temporada, /franco-colapinto y /<país> ----------
+// ---------- direcciones: /, /gp/<id>, /tabla, /temporada, /franco-colapinto, /<país> y /<año> ----------
+// Temporadas anteriores: /2026 (su temporada), /2026/tabla (tabla final) y /2026/gp/<id> (resultado).
 let home = false;       // en "/" se ve la próxima carrera
 let ficha = false;      // /franco-colapinto: la placa de la temporada con la ficha de Franco abajo
 let country = null;     // /mexico, /espana…: los horarios en la hora de ese país
 function route() {
   const p = location.pathname.replace(/\.html$/, '').replace(/\/+$/, '');
+  const ym = /^\/(\d{4})(\/.*)?$/.exec(p);
+  const yl = ym && Number(ym[1]) !== SEASON && window.racesOf(Number(ym[1]));
+  if (yl) {
+    const g = /^\/gp\/([a-z0-9-]+)$/.exec(ym[2] || '');
+    const i = g ? yl.findIndex((r) => r.id === g[1]) : -1;
+    if (i !== -1) return { year: Number(ym[1]), idx: i, view: 'gp' };
+    return { year: Number(ym[1]), idx: yl.length - 1, view: ym[2] === '/tabla' ? 'standings' : 'season' };
+  }
   const gp = /^\/gp\/([a-z0-9-]+)$/.exec(p);
+  // Un GP que solo existe en una temporada anterior (por ejemplo /gp/barcelona) va a esa temporada.
+  if (gp && !RACES.some((r) => r.id === gp[1])) {
+    for (const y of window.ARCHIVE) {
+      const i = window.racesOf(y).findIndex((r) => r.id === gp[1]);
+      if (i !== -1) return { year: y, idx: i, view: 'gp' };
+    }
+  }
   const byHash = RACES.findIndex((r) => '#' + r.id === location.hash);   // links viejos (#las-vegas)
   const c = window.Seo.countryBySlug(p.slice(1));
   if (gp && RACES.some((r) => r.id === gp[1])) return { idx: RACES.findIndex((r) => r.id === gp[1]), view: 'gp' };
@@ -540,16 +580,21 @@ function route() {
   if (byHash !== -1) return { idx: byHash, view: 'gp' };
   return { idx: upcomingIdx, view: 'gp', home: true };
 }
-const pathOf = () => view === 'standings' ? '/tabla' : view === 'season' ? (ficha ? '/franco-colapinto' : '/temporada')
+const pathOf = () => past() ? (view === 'standings' ? `/${year}/tabla` : view === 'season' ? `/${year}` : window.gpPath(RACES[idx]))
+  : view === 'standings' ? '/tabla' : view === 'season' ? (ficha ? '/franco-colapinto' : '/temporada')
   : country ? '/' + country.slug : home ? '/' : '/gp/' + RACES[idx].id;
 
 // ---------- información debajo de la placa (también la lee Google) ----------
-const info = { race: {}, weather: {}, standings: null, season: null, circuits: null, career: null };
+// race y weather van por raceKey; standings y season, por año.
+const info = { race: {}, weather: {}, standingsBy: {}, seasonBy: {}, circuits: null, career: null };
+const curStandings = () => info.standingsBy[statsYear()] || null;
+const curSeason = () => info.seasonBy[statsYear()] || null;
 function renderInfo() {
   const r = RACES[idx];
+  const k = window.raceKey(r);
   const kind = view === 'standings' ? 'tabla' : view === 'season' ? (ficha ? 'ficha' : 'temporada') : country ? 'pais' : home ? 'home' : 'gp';
-  const p = window.Seo.page(kind, r, { race: info.race[r.id], weekend: weekend[r.id], standings: info.standings, season: info.season,
-    circuits: info.circuits, career: info.career, weather: info.weather[r.id] }, Date.now(), country && country.slug);
+  const p = window.Seo.page(kind, r, { year: statsYear(), archive: past(), race: info.race[k], weekend: weekend[k], standings: curStandings(), season: curSeason(),
+    circuits: info.circuits, career: info.career, weather: info.weather[k] }, Date.now(), country && country.slug);
   $('info').innerHTML = window.Seo.section(p);
   document.title = p.title;
   const d = document.querySelector('meta[name="description"]');
@@ -572,29 +617,33 @@ $('segSea').addEventListener('click', () => setView('season'));
 
 function renderSeason() {
   const my = ++token;
-  paint(P.seasonShell(P.seasonHead() + P.msgBlock('Cargando<br>temporada…')));
-  window.Results.loadSeason().then((d) => {
+  const y = statsYear();
+  const head = () => P.seasonHead(null, y);
+  paint(P.seasonShell(head() + P.msgBlock('Cargando<br>temporada…')));
+  window.Results.loadSeason(y).then((d) => {
     if (my !== token) return;
-    if (!d) { paint(P.seasonShell(P.seasonHead() + P.msgBlock('Datos no<br>disponibles', 'Probá de nuevo en un rato.'))); return; }
-    info.season = d; renderInfo();
-    paint(P.season(d, { width: contentW() }));
+    if (!d) { paint(P.seasonShell(head() + P.msgBlock('Datos no<br>disponibles', 'Probá de nuevo en un rato.'))); return; }
+    info.seasonBy[y] = d; renderInfo();
+    paint(P.season(d, { width: contentW(), year: y }));
   }).catch(() => {
     if (my !== token) return;
-    paint(P.seasonShell(P.seasonHead() + P.msgBlock('Sin conexión<br>con los datos', 'Probá de nuevo en un rato.')));
+    paint(P.seasonShell(head() + P.msgBlock('Sin conexión<br>con los datos', 'Probá de nuevo en un rato.')));
   });
 }
 
 function renderStandings() {
   const my = ++token;
-  paint(P.standingsShell(P.standingsHead() + P.msgBlock('Cargando<br>tabla…')));
-  window.Results.loadStandings().then((d) => {
+  const y = statsYear();
+  const head = () => P.standingsHead(null, y);
+  paint(P.standingsShell(head() + P.msgBlock('Cargando<br>tabla…')));
+  window.Results.loadStandings(y).then((d) => {
     if (my !== token) return;
-    if (!d) { paint(P.standingsShell(P.standingsHead() + P.msgBlock('Tabla no<br>disponible', 'Probá de nuevo en un rato.'))); return; }
-    info.standings = d; renderInfo();
-    paint(P.standings(d, { twoCols: !mobile(), wide: mode === 'w' }));
+    if (!d) { paint(P.standingsShell(head() + P.msgBlock('Tabla no<br>disponible', 'Probá de nuevo en un rato.'))); return; }
+    info.standingsBy[y] = d; renderInfo();
+    paint(P.standings(d, { twoCols: !mobile(), wide: mode === 'w', year: y }));
   }).catch(() => {
     if (my !== token) return;
-    paint(P.standingsShell(P.standingsHead() + P.msgBlock('Sin conexión<br>con los datos', 'Probá de nuevo en un rato.')));
+    paint(P.standingsShell(head() + P.msgBlock('Sin conexión<br>con los datos', 'Probá de nuevo en un rato.')));
   });
 }
 
@@ -604,9 +653,10 @@ function renderSchedule(r) { paint(P.schedule(r, tzOpts(r))); }
 function refreshWeekend(r) {
   const ss = window.sessionsOf(r);
   if (!ss.length || ss[0].at > Date.now()) return;
+  const k = window.raceKey(r);
   window.Results.loadWeekend(r).then((w) => {
-    if (!w || JSON.stringify(w) === JSON.stringify(weekend[r.id])) return;
-    weekend[r.id] = w;
+    if (!w || JSON.stringify(w) === JSON.stringify(weekend[k])) return;
+    weekend[k] = w;
     if (RACES[idx] !== r) return;
     renderInfo();
     if (poster.querySelector('.days')) { const y = stage.scrollTop; renderSchedule(r); stage.scrollTop = y; }
@@ -619,11 +669,12 @@ function renderResults(r) {
   weekendOf = null;
   // Si ya lo tenemos (visto antes en esta visita o guardado en el navegador), se dibuja al instante
   // y después se confirma con el archivo; "Cargando" solo aparece si de verdad tarda.
-  const quick = info.race[r.id] || window.Results.peek(r);
+  const k = window.raceKey(r);
+  const quick = info.race[k] || window.Results.peek(r);
   let shown = null;
   const draw = (data) => {
     shown = JSON.stringify(data);
-    info.race[r.id] = data; renderInfo();
+    info.race[k] = data; renderInfo();
     paint(P.results(r, data, { width: contentW(), chartH: mode === 'w' ? 230 : 0, weekend: data.j ? null : weekendOf }));
   };
   if (quick && window.Results.isComplete(quick)) draw(quick);
@@ -672,7 +723,8 @@ function show(i, push) {
   if (r.days) refreshWeekend(r);
   loadWeather(r);
   $('whereGp').textContent = r.gp;
-  $('whereMeta').innerHTML = `FECHA ${r.round} DE 23 · ${status(idx).toUpperCase()}`;
+  $('whereMeta').innerHTML = `${past() ? year + ' · ' : ''}FECHA ${r.round} DE ${RACES.length} · ${status(idx).toUpperCase()}`;
+  yearButton();
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === idx));
   $('prev').disabled = idx === 0;
   $('next').disabled = idx === RACES.length - 1;
@@ -683,10 +735,36 @@ function show(i, push) {
 // Pronóstico del clima del GP (solo existe desde unos días antes); se pide una vez por GP.
 const getData = (name) => fetch(`/data/${name}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 function loadWeather(r) {
-  if (r.id in info.weather || finished(r)) return;
-  info.weather[r.id] = null;
-  getData('weather-' + r.id).then((w) => { if (w) { info.weather[r.id] = w; if (RACES[idx] === r) renderInfo(); } });
+  const k = window.raceKey(r);
+  if (k in info.weather || finished(r) || past()) return;
+  info.weather[k] = null;
+  getData('weather-' + r.id).then((w) => { if (w) { info.weather[k] = w; if (RACES[idx] === r) renderInfo(); } });
 }
+
+// ---------- botón de año: entra y sale de la temporada anterior ----------
+function yearButton() {
+  const b = $('yearBtn');
+  const prev = window.ARCHIVE[0];
+  b.hidden = !prev;
+  if (!prev) return;
+  b.classList.toggle('on', past());
+  b.innerHTML = past() ? `${year} <span aria-hidden="true">✕</span>` : String(prev);
+  b.setAttribute('aria-label', past() ? `Salir de la temporada ${year} y volver a ${SEASON}` : `Ver los resultados de ${prev}`);
+  b.setAttribute('aria-pressed', String(past()));
+}
+// Cambia de temporada. Al entrar a una anterior se ve su resumen; al volver, la próxima carrera.
+function setYear(y, start) {
+  year = y;
+  RACES = window.racesOf(y);
+  upcomingIdx = upcomingOf(RACES);
+  dots();
+  country = null; ficha = false;
+  home = !past() && !start;
+  view = start ? start.view : past() ? 'season' : 'gp';
+  idx = start ? start.idx : upcomingIdx;
+  loadCalendarSeason();
+}
+$('yearBtn').addEventListener('click', () => { setYear(past() ? SEASON : window.ARCHIVE[0]); show(idx, true); });
 
 function go(i) { if (view === 'standings' || view === 'season') view = 'gp'; home = false; ficha = false; show(i, true); }
 $('prev').addEventListener('click', () => go(idx - 1));
@@ -729,18 +807,26 @@ stage.addEventListener('touchend', (e) => {
   x0 = null;
 });
 
+// La temporada completa el calendario de abajo con el resultado de cada fecha.
+function loadCalendarSeason() {
+  const y = statsYear();
+  if (info.seasonBy[y]) return;
+  window.Results.loadSeason(y).then((d) => { if (d) { info.seasonBy[y] = d; renderInfo(); } }).catch(() => {});
+}
 const start = route();
+if (start.year) setYear(start.year, start);
 view = start.view; home = !!start.home; ficha = !!start.ficha; country = start.country || null;
 fit();
 show(start.idx, !!location.hash);
 Promise.all([getData('circuits'), getData('career')]).then(([c, k]) => { info.circuits = c; info.career = k; renderInfo(); });
-// La temporada completa el calendario de abajo con el resultado de cada fecha.
-window.Results.loadSeason().then((d) => { if (d) { info.season = d; renderInfo(); } }).catch(() => {});
+loadCalendarSeason();
 let resizeT = 0;
 window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(fit, 120); });
 window.addEventListener('hashchange', () => {
-  const i = RACES.findIndex((r) => '#' + r.id === location.hash);
-  if (i !== -1) go(i);
+  const i = window.RACES.findIndex((r) => '#' + r.id === location.hash);
+  if (i === -1) return;
+  if (past()) setYear(SEASON);
+  go(i);
 });
 setInterval(() => {
   const el = poster.querySelector('.cd');
@@ -793,9 +879,10 @@ function shareHTML() {
   let html;
   try {
     const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
-    if (pressed('segTab') && info.standings) html = P.standings(info.standings, { twoCols: false });
-    else if (pressed('segSea') && info.season) html = P.season(info.season, { width: 640 });
-    else if (pressed('segRes') && info.race[r.id]) html = P.results(r, info.race[r.id], { width: 640, weekend: info.race[r.id].j ? null : weekendOf });
+    const k = window.raceKey(r);
+    if (pressed('segTab') && curStandings()) html = P.standings(curStandings(), { twoCols: false, year: statsYear() });
+    else if (pressed('segSea') && curSeason()) html = P.season(curSeason(), { width: 640, year: statsYear() });
+    else if (pressed('segRes') && info.race[k]) html = P.results(r, info.race[k], { width: 640, weekend: info.race[k].j ? null : weekendOf });
     else if (r.days) html = P.schedule(r, tzOpts(r));
     else html = poster.innerHTML;
   } finally { P.state.W = W0; P.state.countdown = cd; }
@@ -836,7 +923,7 @@ $('shareBtn').addEventListener('click', async () => {
   try {
     const blob = await makeShareImage();
     const r = RACES[idx];
-    const name = `colapinto-${view === 'standings' ? 'tabla' : view === 'season' ? 'temporada' : r.id}.png`;
+    const name = `colapinto-${view === 'standings' ? 'tabla' : view === 'season' ? 'temporada' : r.id}-${view === 'gp' || view === 'schedule' ? r.year : statsYear()}.png`;
     shareFile = new File([blob], name, { type: 'image/png' });
     shareUrl = URL.createObjectURL(blob);
     sharePrev.innerHTML = `<img src="${shareUrl}" alt="Vista previa de la imagen para compartir">`;
