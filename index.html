@@ -416,6 +416,17 @@ if (navigator.standalone) {
   .wt-row.race .wt-t.ar { background: var(--pink); }
   .wt-row.race sup { color: var(--navy); }
 
+  /* ---------- sugerencia de hora local (si entrás desde otro país) ---------- */
+  .tzhint { display: flex; align-items: center; gap: 8px; max-width: 560px; width: 100%; padding: 5px 5px 5px 10px;
+    background: var(--card); border-radius: 999px; font-weight: 700; font-size: 16px; letter-spacing: .03em; color: var(--celeste); }
+  .tzhint[hidden] { display: none; }
+  .tzhint-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tzhint-txt b { color: var(--white); }
+  nav .tzhint-go { width: auto; height: 32px; padding: 0 12px; border-radius: 999px; border: 0; flex-shrink: 0;
+    background: var(--pink); color: var(--navy); font: 800 14px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; text-decoration: none; display: grid; place-items: center; }
+  nav .tzhint-go:hover:not(:disabled) { background: #FFA8CF; }
+  nav .tzhint-x { width: 32px; height: 32px; border-width: 0; color: var(--celeste); font-size: 16px; flex-shrink: 0; }
+
   /* ---------- temporada anterior (botón de año) ---------- */
   nav .year-btn {
     width: auto; height: 40px; padding: 0 12px; border-radius: 999px; flex-shrink: 0; gap: 6px;
@@ -452,6 +463,7 @@ if (navigator.standalone) {
 </main>
 
 <nav aria-label="Grandes Premios">
+  <div class="tzhint" id="tzHint" role="status" hidden></div>
   <div class="top-row">
   <button type="button" id="yearBtn" class="year-btn" hidden></button>
   <div class="seg" id="seg" role="group" aria-label="Ver">
@@ -684,7 +696,49 @@ function renderStandings() {
   });
 }
 
-const tzOpts = (r) => country ? { tz: country.tz, label: window.Seo.countryLabel(country, r), flag: country.flag } : {};
+// ---------- hora local: si el celular está en otro huso, se sugiere ver los horarios en esa hora ----------
+// Se usa el huso del navegador (no pide permiso de ubicación). Los países con página propia van a /mexico, /chile…;
+// los demás (o un huso desconocido) cambian la placa ahí mismo, con un botón para volver a la hora argentina.
+const userTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (e) { return null; } })();
+const TZ_ALIAS = { 'America/Monterrey': 'mx', 'America/Merida': 'mx', 'America/Bahia_Banderas': 'mx', 'America/Chihuahua': 'mx', 'Africa/Ceuta': 'es' };
+const userCountry = (() => {
+  if (!userTz) return null;
+  const w = window.Flags.WORLD.find(([, , tz]) => tz === userTz);
+  const code = w ? w[0] : TZ_ALIAS[userTz] || null;
+  const name = w ? w[1] : code ? window.Flags.WORLD.find(([k]) => k === code)[1] : null;
+  return { code, name, tz: userTz };
+})();
+let localTz = null;   // { tz, name, flag } mientras se ven los horarios en la hora del celular
+const sameHours = (r, tz) => window.sessionsOf(r).every((x) => P.local(x.at, tz).time === x.time);
+const tzOpts = (r) => country ? { tz: country.tz, label: window.Seo.countryLabel(country, r), flag: country.flag }
+  : localTz ? { tz: localTz.tz, label: window.Seo.countryLabel({ name: localTz.name, tz: localTz.tz }, r), flag: localTz.flag } : {};
+const hintOff = () => { try { return localStorage.getItem('tzhint-off') === '1'; } catch (e) { return false; } };
+function tzHint(r) {
+  const el = $('tzHint');
+  const uc = userCountry;
+  const can = uc && !past() && !country && r.days && !finished(r) && (view === 'gp' || view === 'schedule');
+  let html = '';
+  if (can && localTz) {
+    html = `${window.Flags.flag(localTz.flag || 'ar', 22)}<span class="tzhint-txt">Hora de <b>${localTz.name}</b></span>
+      <button type="button" class="tzhint-go" id="tzBack">VER HORA ARGENTINA</button>`;
+  } else if (can && !hintOff() && !sameHours(r, uc.tz)) {
+    // Página propia del país, si tiene la misma hora que el celular (México tiene varios husos: solo el del centro).
+    const page = uc.code && window.Seo.countries.find((c) => c.flag === uc.code
+      && window.sessionsOf(r).every((x) => P.local(x.at, c.tz).time === P.local(x.at, uc.tz).time));
+    html = `${uc.code ? window.Flags.flag(uc.code, 22) : ''}<span class="tzhint-txt">${uc.name ? `¿Estás en <b>${uc.name}</b>?` : '¿Estás fuera de Argentina?'}</span>
+      ${page ? `<a class="tzhint-go" href="/${page.slug}">VER EN TU HORA</a>`
+        : `<button type="button" class="tzhint-go" id="tzGo">VER EN TU HORA</button>`}
+      <button type="button" class="tzhint-x" id="tzX" aria-label="No mostrar más">✕</button>`;
+  }
+  const was = !el.hidden;
+  el.innerHTML = html;
+  el.hidden = !html;
+  if (was !== !el.hidden) fit();
+  const on = (id, f) => { const b = $(id); if (b) b.addEventListener('click', f); };
+  on('tzGo', () => { localTz = { tz: uc.tz, name: uc.name || 'tu zona', flag: uc.code }; show(idx, false); });
+  on('tzBack', () => { localTz = null; show(idx, false); });
+  on('tzX', () => { try { localStorage.setItem('tzhint-off', '1'); } catch (e) { /* sin almacenamiento */ } tzHint(r); });
+}
 function renderSchedule(r) { paint(P.schedule(r, tzOpts(r))); }
 // Trae el resultado de Franco en las sesiones ya corridas y, si cambió, vuelve a dibujar.
 function refreshWeekend(r) {
@@ -760,6 +814,7 @@ function show(i, push) {
   if (r.days) refreshWeekend(r);
   loadWeather(r);
   $('whereGp').textContent = r.gp;
+  tzHint(r);
   $('whereMeta').innerHTML = `${past() ? year + ' · ' : ''}FECHA ${r.round} DE ${RACES.length} · ${status(idx).toUpperCase()}`;
   yearButton();
   [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === idx));
