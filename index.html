@@ -18,17 +18,27 @@
 <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
 <script defer src="/_vercel/insights/script.js"></script>
 <script>
-// iPhone, app agregada al inicio: a veces iOS le da a la página una ventana más baja que la pantalla
-// y queda un hueco vacío abajo. En ese caso se estira el html al alto real de la pantalla.
-if (navigator.standalone) {
+// iPhone/iPad, app agregada a la pantalla de inicio (desde Safari o desde Chrome): a veces iOS arma la página
+// más baja que la pantalla (le descuenta la barra de estado, 47-62 px) y queda un hueco vacío abajo; con menos
+// lugar, la placa se achicaba. A veces innerHeight dice el alto correcto y la página igual queda corta, así que no
+// se le pregunta: si la app ocupa todo el ancho de la pantalla (no es un iPad en pantalla dividida), el html va
+// siempre al alto de la pantalla.
+(function () {
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const app = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (!iOS || !app) return;
   const fullH = () => {
     const land = innerWidth > innerHeight;
-    const full = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
-    document.documentElement.style.height = innerHeight < full ? full + 'px' : '';
+    const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
+    const fullW = land ? b : a, full = land ? a : b;
+    document.documentElement.style.height = Math.abs(innerWidth - fullW) < 2 ? full + 'px' : '';
   };
   fullH();
   addEventListener('resize', fullH);
-}
+  addEventListener('orientationchange', fullH);
+  addEventListener('pageshow', fullH);
+  document.addEventListener('visibilitychange', fullH);
+})();
 </script>
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="icon" href="/icon-192.png?v=2" type="image/png" sizes="192x192">
@@ -560,7 +570,11 @@ function fit() {
   const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = stage.clientHeight - parseFloat(cs.paddingTop);
   const tallH = h / (w / 720);
-  const m = w < 700 && tallH >= 1300 ? 'm' : (w >= 1000 && w / h > 1.15) ? 'w' : 'd';
+  // Celular parado: siempre la placa de celular, a todo el ancho (si no entra, se baja para ver el resto).
+  // Antes dependía de que sobraran ~650 px de alto y en el límite (iPhone con la barra de estado descontada,
+  // la barra de abajo más alta) salía la placa de compu achicada, con todo chiquito.
+  const portrait = window.innerHeight > window.innerWidth;
+  const m = w < 700 && (portrait || tallH >= 1300) ? 'm' : (w >= 1000 && w / h > 1.15) ? 'w' : 'd';
   let W, H, s;
   if (m === 'w') {
     W = Math.round(Math.min(2500, Math.max(1700, 1150 * w / h)));
@@ -913,7 +927,17 @@ show(start.idx, !!location.hash);
 Promise.all([getData('circuits'), getData('career')]).then(([c, k]) => { info.circuits = c; info.career = k; renderInfo(); });
 loadCalendarSeason();
 let resizeT = 0;
-window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(fit, 120); });
+const refit = () => { clearTimeout(resizeT); resizeT = setTimeout(fit, 120); };
+window.addEventListener('resize', refit);
+window.addEventListener('orientationchange', refit);
+window.addEventListener('pageshow', refit);
+// También cuando cambia el lugar sin que el navegador avise: la barra de abajo que crece (sugerencia de hora,
+// títulos largos) o iOS que corrige el alto de la página al volver a la app.
+if ('ResizeObserver' in window) {
+  const ro = new ResizeObserver(refit);
+  ro.observe(document.documentElement);
+  ro.observe(document.querySelector('nav'));
+}
 window.addEventListener('hashchange', () => {
   const i = window.RACES.findIndex((r) => '#' + r.id === location.hash);
   if (i === -1) return;

@@ -6,7 +6,8 @@ Página web con los horarios **en hora argentina (GMT−3)** de cada Gran Premio
 - Con las flechas (o deslizando en el celular, o con ← → del teclado) se navega al resto de los GP.
 - Cada GP tiene su propia página, por ejemplo `/gp/las-vegas` (los links viejos `/#las-vegas` siguen andando). También `/tabla` y `/temporada`.
 - Durante el fin de semana, al lado de cada sesión ya corrida aparece la posición de Franco.
-- En computadora la placa ocupa todo el ancho, en dos columnas; en el celular se ve igual que siempre.
+- En computadora la placa ocupa todo el ancho, en dos columnas. Con el celular parado siempre se ve la placa de celular a todo el ancho (si no entra en la pantalla, se baja para ver el resto).
+- **App en el iPhone** (agregada a la pantalla de inicio desde Safari o Chrome): a veces iOS arma la página 47-62 px más baja que la pantalla (le descuenta la barra de estado). Para que no quede un hueco abajo, el alto de la página se fija al de la pantalla (script del principio de `index.html`).
 
 - **Compartir**: el botón al lado de las pestañas arma una imagen de la placa en formato celular (con la dirección de la página) para WhatsApp o historias de Instagram. En los horarios, **VER TODOS** cambia la imagen por una tabla con la hora en cada país (con banderas, `flags.js`), agrupando los países que tienen la misma hora ese fin de semana.
 - **Sugerencia de hora local**: si el celular está en otro huso (por ejemplo México o Venezuela), abajo aparece "¿Estás en México? VER EN TU HORA". Los países con página propia van a `/mexico`, `/chile`…; los demás cambian la placa ahí mismo, con un botón para volver a la hora argentina. Se detecta por el huso del navegador (sin pedir ubicación) y se puede cerrar.
