@@ -8,7 +8,8 @@ Página web con los horarios **en hora argentina (GMT−3)** de cada Gran Premio
 - Durante el fin de semana, al lado de cada sesión ya corrida aparece la posición de Franco.
 - En computadora la placa ocupa todo el ancho, en dos columnas; en el celular se ve igual que siempre.
 
-- **Compartir**: el botón al lado de las pestañas arma una imagen de la placa en formato celular (con la dirección de la página) para WhatsApp o historias de Instagram.
+- **Compartir**: el botón al lado de las pestañas arma una imagen de la placa en formato celular (con la dirección de la página) para WhatsApp o historias de Instagram. En los horarios, **VER TODOS** cambia la imagen por una tabla con la hora en cada país (con banderas, `flags.js`), agrupando los países que tienen la misma hora ese fin de semana.
+- **Sugerencia de hora local**: si el celular está en otro huso (por ejemplo México o Venezuela), abajo aparece "¿Estás en México? VER EN TU HORA". Los países con página propia van a `/mexico`, `/chile`…; los demás cambian la placa ahí mismo, con un botón para volver a la hora argentina. Se detecta por el huso del navegador (sin pedir ubicación) y se puede cerrar.
 - **Horarios por país**: `/mexico`, `/espana`, `/chile`, `/colombia`, `/uruguay` y `/peru` muestran la placa en la hora de ese país. La principal sigue siendo Argentina.
 - **Ficha de Franco** (`/franco-colapinto`): quién es, de dónde viene y sus números en cada temporada (los datos biográficos están chequeados en Wikipedia y escritos en `seo.js`).
 - **Crónica y previa** de cada GP, abajo de la placa: cómo le fue en cada sesión comparado con su compañero, el circuito, qué pasó ahí en 2024 y 2025 y el pronóstico del clima.

@@ -87,7 +87,7 @@
     }
     return { days, race: conv(ss.find((x) => x.key === 'race')) };
   }
-  // tz: { tz, label } para mostrar los horarios de otro país (por ejemplo { tz: 'America/Mexico_City', label: 'MÉXICO (GMT−6)' }).
+  // tz: { tz, label, flag } para mostrar los horarios de otro país (por ejemplo { tz: 'America/Mexico_City', label: 'MÉXICO (GMT−6)' }).
   function schedule(r, opts = {}) {
     const { days: dd, race } = scheduleDays(r, opts.tz);
     const days = dd.map((d) => `
@@ -107,7 +107,7 @@
           <div class="gp-tag">${esc(r.gp.toUpperCase())}</div>
           <div class="gp-dates">${r.dates}</div>
         </div>
-        <div class="sub">${clock} HORARIOS DE ${esc(opts.label || 'ARGENTINA (GMT−3)')} · ${esc(r.sub.toUpperCase())}</div>
+        <div class="sub">${window.Flags ? window.Flags.flag(opts.flag || 'ar', 40) : clock} HORARIOS DE ${esc(opts.label || 'ARGENTINA (GMT−3)')} · ${esc(r.sub.toUpperCase())}</div>
         ${countdownHTML(r)}
         </div>
         <div class="cb">
@@ -122,6 +122,61 @@
           </div>
         </div>
         </div>
+      </div>
+      ${FOOTER}`;
+  }
+
+  // ---------- todos los países (imagen "VER TODOS" para compartir) ----------
+  // Una columna por cada grupo de países con la misma hora durante el fin de semana, de oeste a este.
+  // Las filas van por día en hora argentina; si en una columna ya es otro día, la hora lleva +1 o −1.
+  const AR_TZ = 'America/Argentina/Buenos_Aires';
+  const offsetOf = (tz, at) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(at).map((x) => [x.type, x.value]));
+    return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(at / 60000) * 60000) / 60000);
+  };
+  const ymdIn = (tz, at) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  function worldColumns(r) {
+    const ss = window.sessionsOf(r);
+    const cols = new Map();
+    for (const [code, name, tz] of window.Flags.WORLD) {
+      const key = ss.map((x) => offsetOf(tz, x.at)).join(',');
+      if (!cols.has(key)) cols.set(key, { tz, off: offsetOf(tz, ss[ss.length - 1].at), countries: [] });
+      cols.get(key).countries.push([code, name]);
+    }
+    return [...cols.values()].sort((a, b) => a.off - b.off);
+  }
+  function allTimes(r) {
+    const F = window.Flags;
+    const ss = window.sessionsOf(r);
+    const cols = worldColumns(r);
+    const n = cols.length;
+    const grid = `grid-template-columns:minmax(0,1.55fr) repeat(${n},minmax(0,1fr))`;
+    const isAr = (c) => c.countries.some(([k]) => k === 'ar');
+    const head = `<div class="wt-row wt-head" style="${grid}"><div></div>${cols.map((c) => `
+      <div class="wt-flags${isAr(c) ? ' ar' : ''}">${c.countries.map(([k, nm]) => F.flag(k, n > 5 ? 28 : 34, nm)).join('')}</div>`).join('')}</div>`;
+    const dayName = (at) => new Intl.DateTimeFormat('es-AR', { timeZone: AR_TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(at).replace(',', '').toUpperCase();
+    let body = '', lastDay = null;
+    for (const x of ss) {
+      const d = ymdIn(AR_TZ, x.at);
+      if (d !== lastDay) { body += `<div class="wt-day">${esc(dayName(x.at))}</div>`; lastDay = d; }
+      const race = x.key === 'race';
+      const cells = cols.map((c) => {
+        const t = local(x.at, c.tz).time;
+        const dd = (Date.parse(ymdIn(c.tz, x.at)) - Date.parse(d)) / 86400000;
+        return `<div class="wt-t${isAr(c) ? ' ar' : ''}">${t}${dd ? `<sup>${dd > 0 ? '+1' : '−1'}</sup>` : ''}</div>`;
+      }).join('');
+      body += `<div class="wt-row${race ? ' race' : ''}" style="${grid}">
+        <div class="wt-n">${esc(x.name.replace('Práctica Libre', 'Práctica'))}</div>${cells}</div>`;
+    }
+    return `
+      ${backdrop(false)}
+      <div class="content wt${n > 5 ? ' many' : ''}">
+        <div class="kicker">FÓRMULA 1 · FECHA ${r.round} · ${esc(r.track.toUpperCase())}</div>
+        <div class="name">Franco Colapinto</div>
+        <div class="gp-row"><div class="gp-tag">${esc(r.gp.toUpperCase())}</div><div class="gp-dates">${r.dates}</div></div>
+        <div class="sub">HORARIOS EN CADA PAÍS · DÍAS EN HORA ARGENTINA</div>
+        <div class="wt-table">${head}${body}</div>
       </div>
       ${FOOTER}`;
   }
@@ -168,7 +223,7 @@
 
   window.Poster = {
     state, nextSession, fmtLeft, msgBlock, shareSign, local,
-    schedule, message, results, resultsHead, resultsShell,
+    schedule, allTimes, message, results, resultsHead, resultsShell,
     seasonHead, seasonShell, season, standingsHead, standingsShell, standings
   };
 })();

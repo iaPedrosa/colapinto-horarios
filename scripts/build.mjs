@@ -16,7 +16,7 @@ const SITE = 'https://' + (process.env.SITE_DOMAIN || process.env.VERCEL_PROJECT
 // --- el mismo código que usa la página ---
 const ctx = vm.createContext({ console });
 ctx.window = ctx;
-for (const f of ['races.js', 'results.js', 'poster.js', 'seo.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+for (const f of ['races.js', 'flags.js', 'results.js', 'poster.js', 'seo.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
 const { RACES, Seo, Poster, SEASON, ARCHIVE } = ctx;
 // La placa ya escrita: sin cuenta regresiva (cambia cada segundo; la agrega la página).
 Poster.state.countdown = false;
@@ -48,7 +48,7 @@ for (const r of allRaces) if (data.weekend[key(r)]) Poster.state.weekend[key(r)]
 // --- copiar archivos estáticos ---
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, 'gp'), { recursive: true });
-for (const f of ['races.js', 'results.js', 'poster.js', 'seo.js', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'manifest.webmanifest', 'og.png']) {
+for (const f of ['races.js', 'flags.js', 'results.js', 'poster.js', 'seo.js', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'favicon.ico', 'manifest.webmanifest', 'og.png']) {
   if (fs.existsSync(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(DIST, f));
 }
 fs.cpSync(path.join(ROOT, 'data'), path.join(DIST, 'data'), { recursive: true });
@@ -90,7 +90,7 @@ const crumbs = (items) => ({
 function posterFor(kind, r, slug, d = data) {
   if (kind === 'pais') {
     const c = Seo.countryBySlug(slug), up = Seo.upcoming(now);
-    return up.days ? Poster.schedule(up, { tz: c.tz, label: Seo.countryLabel(c, up) }) : '';
+    return up.days ? Poster.schedule(up, { tz: c.tz, label: Seo.countryLabel(c, up), flag: c.flag }) : '';
   }
   if (kind === 'ficha') kind = 'temporada';
   if (kind === 'tabla') return d.standings ? Poster.standings(d.standings, { twoCols: true, year: d.year }) : '';
