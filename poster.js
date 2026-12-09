@@ -166,7 +166,7 @@
         const dd = (Date.parse(ymdIn(c.tz, x.at)) - Date.parse(d)) / 86400000;
         return `<div class="wt-t${isAr(c) ? ' ar' : ''}">${t}${dd ? `<sup>${dd > 0 ? '+1' : '−1'}</sup>` : ''}</div>`;
       }).join('');
-      body += `<div class="wt-row${race ? ' race' : /clasificaci/i.test(x.name) && !/sprint/i.test(x.name) ? ' quali' : ''}" style="${grid}">
+      body += `<div class="wt-row${race ? ' race' : ''}" style="${grid}">
         <div class="wt-n">${esc(x.name.replace('Práctica Libre', 'Práctica'))}</div>${cells}</div>`;
     }
     return `
