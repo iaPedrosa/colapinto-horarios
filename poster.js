@@ -170,12 +170,12 @@
         <div class="wt-n">${esc(x.name.replace('Práctica Libre', 'Práctica'))}</div>${cells}</div>`;
     }
     return `
-      ${backdrop(false)}
+      ${backdrop(true)}
       <div class="content wt${n > 5 ? ' many' : ''}">
         <div class="kicker">FÓRMULA 1 · FECHA ${r.round} · ${esc(r.track.toUpperCase())}</div>
         <div class="name">Franco Colapinto</div>
         <div class="gp-row"><div class="gp-tag">${esc(r.gp.toUpperCase())}</div><div class="gp-dates">${r.dates}</div></div>
-        <div class="sub">HORARIOS EN CADA PAÍS · DÍAS EN HORA ARGENTINA</div>
+        <div class="sub">HORARIOS EN CADA PAÍS</div>
         <div class="wt-table">${head}${body}</div>
       </div>
       ${FOOTER}`;
